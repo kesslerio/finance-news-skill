@@ -109,3 +109,139 @@ def test_diversity_does_not_force_company_specific():
     result = rank_headlines(headlines)
     top_titles = [item["title"] for item in result["must_read"][:3]]
     assert "Apple earnings beat estimates" not in top_titles
+
+
+def test_daily_roundup_excluded_from_selection_and_backfill():
+    headlines = [
+        {"title": "Latest Oil Market News and Analysis for Dec. 22", "source": "Bloomberg"},
+        {"title": "Neueste Ölmarkt-Nachrichten und Analysen vom 22. Dezember", "source": "Bloomberg"},
+        {"title": "Börse am 4. Dezember: Sechs Punkte, die für Anleger heute wichtig sind", "source": "Handelsblatt"},
+        {"title": "US payrolls add 250,000 jobs, unemployment falls to 3.9%", "source": "Reuters"},
+        {"title": "S&P 500 falls 1.2% on broad tech selloff ahead of earnings", "source": "Wall Street Journal"},
+    ]
+    result = rank_headlines(headlines)
+    titles = [item["title"] for item in result["must_read"] + result["scan"]]
+    assert titles == [
+        "US payrolls add 250,000 jobs, unemployment falls to 3.9%",
+        "S&P 500 falls 1.2% on broad tech selloff ahead of earnings",
+    ]
+    assert result["policy_applied"] is True
+
+
+def test_routine_commodity_recaps_withheld_and_shocks_capped_at_one():
+    headlines = [
+        {"title": "Gold extends losses as dollar firms ahead of US inflation data", "source": "Reuters"},
+        {"title": "Oil prices slip on demand concerns", "source": "Bloomberg"},
+        {"title": "Gold drops below $3,500 on Fed hike bets", "source": "Reuters"},
+        {"title": "IEA accelerates release of 20M barrels of diesel reserves", "source": "Reuters"},
+        {"title": "Iran intensifies attacks on tankers in Strait of Hormuz", "source": "Financial Times"},
+        {"title": "Aktienmarkt heute: Öl springt, Dow gibt nach wegen neuem Tanker-Angriff", "source": "Wall Street Journal"},
+        {"title": "US CPI inflation rises 3.7% YoY, beating estimates", "source": "Wall Street Journal"},
+        {"title": "ECB raises rates 25 bps to curb inflation", "source": "Bloomberg"},
+    ]
+    result = rank_headlines(headlines)
+    selected_titles = [item["title"] for item in result["must_read"]]
+    assert "Gold extends losses as dollar firms ahead of US inflation data" not in selected_titles
+    assert "Oil prices slip on demand concerns" not in selected_titles
+    assert "Gold drops below $3,500 on Fed hike bets" not in selected_titles
+    commodity_slots = [
+        item for item in result["must_read"] if item.get("_commodity_disposition") in {"shock", "incidental"}
+    ]
+    assert len(commodity_slots) <= 1
+
+
+def test_filler_excluded_while_institutional_macro_and_energy_deal_handled():
+    headlines = [
+        {"title": "Bin ich schon reich? Dieser Rechner liefert die Antwort", "source": "Handelsblatt"},
+        {"title": "Wie Gutverdiener ihr Altersvorsorgedepot noch besser machen", "source": "Handelsblatt"},
+        {"title": "22 Aktien von Unternehmen mit enormem Umsatzwachstum", "source": "MarketWatch"},
+        {"title": "Peter Schiff: Jetzt könnten Aktien, Banken und Immobilien abstürzen", "source": "Wallstreet Online"},
+        {"title": "Bitcoin verliert weiter – und könnte unter 50.000 Dollar rutschen", "source": "Handelsblatt"},
+        {"title": "JPMorgan expects three Fed rate hikes as inflation persists", "source": "Reuters"},
+        {"title": "Goldman Sachs pushes Fed hike forecast to January", "source": "Reuters"},
+        {"title": "Diamondback closes $5B Permian drilling deal", "source": "Financial Times"},
+    ]
+    result = rank_headlines(headlines)
+    all_titles = [item["title"] for item in result["must_read"] + result["scan"]]
+    assert "Bin ich schon reich? Dieser Rechner liefert die Antwort" not in all_titles
+    assert "Wie Gutverdiener ihr Altersvorsorgedepot noch besser machen" not in all_titles
+    assert "22 Aktien von Unternehmen mit enormem Umsatzwachstum" not in all_titles
+    assert "Peter Schiff: Jetzt könnten Aktien, Banken und Immobilien abstürzen" not in all_titles
+    assert "Bitcoin verliert weiter – und könnte unter 50.000 Dollar rutschen" not in all_titles
+    assert "JPMorgan expects three Fed rate hikes as inflation persists" in all_titles
+    assert "Goldman Sachs pushes Fed hike forecast to January" in all_titles
+    diamondback = next(item for item in result["must_read"] + result["scan"] if "Diamondback" in item["title"])
+    assert diamondback["_commodity_disposition"] == "energy_company"
+    assert diamondback["_pure_company_specific"] is True
+
+
+def test_german_macro_and_payrolls_outrank_non_shock_oil_and_energy_deals():
+    weights = {"market_impact": 0.4, "novelty": 0.2, "breadth": 0.2, "credibility": 0.1, "diversity": 0.1}
+    de_gdp = {"title": "Deutsche Konjunktur: BIP schrumpft im dritten Quartal", "source": "Tagesschau"}
+    payrolls = {"title": "US payrolls add 250,000 jobs, unemployment falls to 3.9%", "source": "Reuters"}
+    oil_wrap = {"title": "Latest Oil Market News and Analysis for Dec. 22", "source": "Bloomberg"}
+    energy_deal = {"title": "Diamondback closes $5B Permian drilling deal", "source": "Financial Times"}
+    norway_fund = {"title": "Norwegens Ölfonds erzielt Vergleich mit KPMG", "source": "Wall Street Journal"}
+
+    s_gdp = calculate_score(de_gdp, weights, {})
+    s_payrolls = calculate_score(payrolls, weights, {})
+    s_oil = calculate_score(oil_wrap, weights, {})
+    s_deal = calculate_score(energy_deal, weights, {})
+    calculate_score(norway_fund, weights, {})
+
+    assert "macro" in de_gdp["_categories"]
+    assert "macro" in payrolls["_categories"]
+    assert s_gdp > s_oil
+    assert s_payrolls > s_oil
+    assert s_gdp > s_deal
+    assert norway_fund["_commodity_disposition"] == "none"
+
+
+def test_event_level_deduplication_keeps_highest_scored_item():
+    headlines = [
+        {"title": "BlackRocks Rieder zur Fed-Leitzinserhöhung und Inflation", "source": "MarketWatch"},
+        {"title": "BlackRocks Rieder sieht durch Fed-Leitzinserhöhung und Inflation keinen Stress", "source": "Bloomberg"},
+        {"title": "US CPI inflation rises 3.7% YoY, beating estimates", "source": "Reuters"},
+        {"title": "Fed rate hike call seen tight as US CPI inflation rises 3.7%", "source": "MarketWatch"},
+    ]
+    result = rank_headlines(headlines)
+    selected = result["must_read"]
+    assert len(selected) == 2
+    rieder = [h for h in selected if "Rieder" in h["title"]]
+    cpi = [h for h in selected if "CPI" in h["title"]]
+    assert len(rieder) == 1
+    assert rieder[0]["source"] == "Bloomberg"
+    assert len(cpi) == 1
+    # MarketWatch mentions Fed rate hike + CPI + inflation (strictly higher impact score than CPI-only Reuters).
+    assert cpi[0]["source"] == "MarketWatch"
+
+
+def test_quiet_day_backfills_clean_demoted_items_never_excluded_filler():
+    headlines = [
+        {"title": "Fed signals rate cut path", "source": "Reuters"},
+        {"title": "ECB raises rates 25 bps to curb inflation", "source": "Financial Times"},
+        {"title": "S&P 500 rallies on broad tech rebound", "source": "Wall Street Journal"},
+        {"title": "Apple launches new chip lineup", "source": "CNBC"},
+        {"title": "Diamondback closes $5B Permian drilling deal", "source": "MarketWatch"},
+        {"title": "Bin ich schon reich? Dieser Rechner liefert die Antwort", "source": "Handelsblatt"},
+        {"title": "Latest Oil Market News and Analysis for Dec. 22", "source": "Bloomberg"},
+        {"title": "Gold extends losses ahead of US inflation data", "source": "Bloomberg"},
+    ]
+    result = rank_headlines(headlines)
+    titles = [item["title"] for item in result["must_read"]]
+    assert len(titles) == 5
+    assert "Diamondback closes $5B Permian drilling deal" in titles
+    assert "Bin ich schon reich? Dieser Rechner liefert die Antwort" not in titles
+    assert "Latest Oil Market News and Analysis for Dec. 22" not in titles
+    assert "Gold extends losses ahead of US inflation data" not in titles
+
+
+def test_all_excluded_headlines_return_empty_with_policy_applied():
+    headlines = [
+        {"title": "Latest Oil Market News and Analysis for Dec. 22", "source": "Bloomberg"},
+        {"title": "Bin ich schon reich? Dieser Rechner liefert die Antwort", "source": "Handelsblatt"},
+    ]
+    result = rank_headlines(headlines)
+    assert result["must_read"] == []
+    assert result["scan"] == []
+    assert result["policy_applied"] is True

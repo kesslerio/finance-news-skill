@@ -1753,3 +1753,18 @@ def test_explicit_caller_timeout_still_wins_over_env(monkeypatch):
 
     summarize.run_scheduled_prompt("p", deadline=None, timeout=30)
     assert calls[0]["timeout"] == 30
+
+
+def test_select_top_headlines_does_not_fallback_when_policy_excludes_all(monkeypatch):
+    headlines = [
+        {"title": "Latest Oil Market News and Analysis for Dec. 22", "source": "Bloomberg"},
+        {"title": "Bin ich schon reich? Dieser Rechner liefert die Antwort", "source": "Handelsblatt"},
+    ]
+    monkeypatch.setattr(
+        summarize,
+        "group_headlines",
+        lambda _items: (_ for _ in ()).throw(AssertionError("legacy fallback must not run when policy_applied=True")),
+    )
+    selected, shortlist, _model, _trans = summarize.select_top_headlines(headlines, language="en", deadline=None)
+    assert selected == []
+    assert shortlist == []
