@@ -245,3 +245,156 @@ def test_all_excluded_headlines_return_empty_with_policy_applied():
     assert result["must_read"] == []
     assert result["scan"] == []
     assert result["policy_applied"] is True
+
+
+def test_routine_recap_cannot_knock_out_same_event_shock_or_clean_story():
+    headlines = [
+        {"title": "Oil falls 3% as traders weigh Fed rate hike and inflation", "source": "Bloomberg"},
+        {"title": "Fed rate hike weighs as oil traders eye OPEC output cut", "source": "Reuters"},
+        {"title": "Gold drops as Fed rate hike bets push dollar higher", "source": "Bloomberg"},
+        {"title": "Dollar hits two-year high on Fed rate hike bets", "source": "Reuters"},
+    ]
+    result = rank_headlines(headlines)
+    titles = [item["title"] for item in result["must_read"]]
+    assert "Fed rate hike weighs as oil traders eye OPEC output cut" in titles
+    assert "Dollar hits two-year high on Fed rate hike bets" in titles
+
+
+def test_description_commodity_mentions_do_not_drop_macro_or_starve_shock_cap():
+    headlines = [
+        {"title": "Markets brace for turbulent week ahead of payrolls", "description": "Oil and gold traders watch jobs.", "source": "Reuters"},
+        {"title": "Trump announces new reciprocal tariffs on EU goods", "description": "Higher energy costs and oil prices weighed.", "source": "Bloomberg"},
+        {"title": "US CPI inflation rises 3.7% YoY", "description": "Gasoline prices edged up.", "source": "Wall Street Journal"},
+        {"title": "ECB raises rates 25 bps to curb inflation", "description": "Crude oil remains elevated.", "source": "Financial Times"},
+        {"title": "Iran intensifies attacks on oil tankers", "description": "Supply risks rise.", "source": "Reuters"},
+    ]
+    result = rank_headlines(headlines)
+    titles = [item["title"] for item in result["must_read"]]
+    assert len(titles) == 5
+    assert "Iran intensifies attacks on oil tankers" in titles
+
+
+def test_basis_points_and_border_dispute_not_treated_as_energy_company():
+    weights = {"market_impact": 0.4, "novelty": 0.2, "breadth": 0.2, "credibility": 0.1, "diversity": 0.1}
+    ezb = {"title": "EZB senkt Leitzins um 25 bp", "source": "Handelsblatt"}
+    fed = {"title": "Fed cuts rates by 50 bp", "source": "Reuters"}
+    guyana = {"title": "Venezuela escalates Guyana border dispute", "source": "Bloomberg"}
+    for item in (ezb, fed, guyana):
+        calculate_score(item, weights, {})
+    assert ezb["_commodity_disposition"] == "none"
+    assert fed["_commodity_disposition"] == "none"
+    assert guyana["_commodity_disposition"] == "none"
+    assert ezb["_pure_company_specific"] is False
+    assert fed["_pure_company_specific"] is False
+
+
+def test_outlet_suffix_stripping_preserves_pipe_clauses():
+    from headline_policy import commodity_disposition, exclusion_reason, get_default_policy
+
+    policy = get_default_policy()
+    assert exclusion_reason("Crash warning | Peter Schiff", policy) == "personal_finance_or_hype"
+    assert exclusion_reason("Market Wrap | Latest Oil Market News and Analysis for Dec. 22", policy) == "daily_roundup"
+    assert commodity_disposition("Oil rises | OPEC announces output cut", "", policy) == "shock"
+    assert "equity_broad" not in classify_category("US sanctions on Iran - Wall Street Journal")
+
+
+def test_german_commodity_compounds_and_attack_patterns():
+    from headline_policy import commodity_disposition, get_default_policy
+
+    policy = get_default_policy()
+    assert commodity_disposition("Goldpreis fällt unter 3.500 Dollar", "", policy) == "routine"
+    assert commodity_disposition("Silberpreis steigt auf Rekordhoch", "", policy) == "routine"
+    assert commodity_disposition("Kupferpreis gibt nach", "", policy) == "routine"
+    assert commodity_disposition("Ölpreisanstieg bremst Dax", "", policy) == "routine"
+    assert commodity_disposition("EU beschließt Ölembargo gegen Russland", "", policy) == "shock"
+    assert commodity_disposition("Exxon: Oil prices slip on demand concerns", "", policy) == "routine"
+    assert commodity_disposition("S&P 500 and Dow drop 2% as oil surges past $100 amid recession fears", "", policy) == "incidental"
+    assert commodity_disposition("Tanker stocks hit record high", "", policy) != "shock"
+    assert commodity_disposition("Iran intensifies attacks on oil tankers", "", policy) == "shock"
+    assert "company_specific" not in classify_category("OPEC agrees to production deal")
+
+
+def test_single_company_stock_titles_do_not_get_equity_broad():
+    for title in (
+        "Apple stock drops 3% on weak guidance",
+        "Nvidia shares jump after earnings",
+        "Tesla-Aktien fallen nach Quartalszahlen",
+    ):
+        cats = classify_category(title)
+        assert "equity_broad" not in cats, f"{title} misclassified as {cats}"
+        assert "company_specific" in cats
+
+
+def test_conflicting_entity_dedupe_guard_keeps_distinct_macro_events():
+    headlines = [
+        {"title": "Fed signals rate hike pause in December", "source": "Reuters"},
+        {"title": "ECB signals rate hike pause in March", "source": "Financial Times"},
+        {"title": "US payrolls beat estimates in October", "source": "Bloomberg"},
+        {"title": "US CPI inflation beat estimates in October", "source": "Wall Street Journal"},
+        {"title": "China inflation rises 0.5% this year", "source": "Reuters"},
+        {"title": "Japan inflation rises 3.1% this year", "source": "Bloomberg"},
+    ]
+    result = rank_headlines(headlines)
+    assert result["after_dedupe"] == 6
+
+
+def test_source_cap_does_not_starve_must_read_when_outlet_has_two_shocks():
+    headlines = [
+        {"title": "OPEC cuts output amid war and sanctions", "source": "Reuters"},
+        {"title": "Iran intensifies attacks on oil tankers in Strait of Hormuz", "source": "Reuters"},
+        {"title": "S&P 500 falls 1.2% on broad tech selloff", "source": "Reuters"},
+        {"title": "Fed signals rate hike path", "source": "Bloomberg"},
+        {"title": "ECB raises rates 25 bps to curb inflation", "source": "Bloomberg"},
+        {"title": "US CPI inflation rises 3.7% YoY", "source": "Wall Street Journal"},
+    ]
+    result = rank_headlines(headlines)
+    titles = [item["title"] for item in result["must_read"]]
+    assert len(titles) == 5
+    assert "S&P 500 falls 1.2% on broad tech selloff" in titles
+    assert sum(1 for item in result["must_read"] if item.get("_commodity_disposition") == "shock") == 1
+
+
+def test_backfill_category_order_runs_for_subthreshold_clean_items():
+    headlines = [
+        {"title": "Fed signals rate cut path", "source": "Reuters"},
+        {"title": "ECB raises rates 25 bps to curb inflation", "source": "Financial Times"},
+        {"title": "S&P 500 rallies on broad tech rebound", "source": "Wall Street Journal"},
+        {"title": "US CPI inflation rises 3.7% YoY", "source": "Bloomberg"},
+        {"title": "Diamondback closes $5B Permian drilling deal", "source": "MarketWatch"},
+        {"title": "Local regional bank updates branch hours", "source": "SmallBlog"},
+    ]
+    result = rank_headlines(headlines, {"must_read_min_score": 0.55})
+    titles = [item["title"] for item in result["must_read"]]
+    assert len(titles) == 5
+    assert "Local regional bank updates branch hours" in titles
+    assert "Diamondback closes $5B Permian drilling deal" not in titles
+
+
+def test_crypto_macro_exempt_and_partial_config_deep_merge():
+    from headline_policy import exclusion_reason, get_default_policy
+
+    policy = get_default_policy()
+    assert exclusion_reason("Bitcoin drops below $50,000", policy) == "personal_finance_or_hype"
+    assert exclusion_reason("Fed warns on crypto regulation risks", policy) is None
+
+    headlines = [
+        {"title": "Bin ich schon reich? Dieser Rechner liefert die Antwort", "source": "Handelsblatt"},
+        {"title": "Gold extends losses ahead of US inflation data", "source": "Reuters"},
+        {"title": "Fed signals rate cut path", "source": "Bloomberg"},
+    ]
+    result = rank_headlines(headlines, {"exclusions": {"daily_roundups": []}})
+    titles = [item["title"] for item in result["must_read"] + result["scan"]]
+    assert titles == ["Fed signals rate cut path"]
+
+
+def test_missing_or_corrupt_policy_file_warns_and_marks_unapplied(tmp_path, capsys):
+    from headline_policy import compile_policy, load_policy_dict
+
+    missing = load_policy_dict(tmp_path / "missing.json")
+    assert missing == {}
+    assert compile_policy(missing).has_rules is False
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not-json", encoding="utf-8")
+    assert load_policy_dict(bad) == {}
+    err = capsys.readouterr().err
+    assert "Failed to load headline policy" in err

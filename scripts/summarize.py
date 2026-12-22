@@ -1177,6 +1177,9 @@ def select_top_headlines(
                 for item, translated_title in zip(missing, translated):
                     item["title_de"] = translated_title
 
+    if not selected:
+        return [], [], None, None
+
     return selected, shortlist, "llm", translation_used
 
 

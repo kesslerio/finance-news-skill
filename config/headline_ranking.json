@@ -12,8 +12,7 @@
     "dedupe_min_union": 4,
     "must_read_min_score": 0.4,
     "scan_min_score": 0.25,
-    "company_specific_penalty": 0.15,
-    "commodity_lead_chars": 45
+    "company_specific_penalty": 0.15
   },
   "weights": {
     "market_impact": 0.4,
@@ -57,12 +56,14 @@
       "\\boil\\s+market\\s+roundup\\b",
       "\\b(?:aktuelle|neueste)\\s+ölmarkt-(?:news|nachrichten)\\b",
       "\\bnachrichten\\s+und\\s+analysen\\s+zum\\s+ölmarkt\\b",
-      "\\bbörse\\s+am\\s+\\d+\\.\\s*[a-zäöü]+:",
+      "\\bbörse\\s+am\\s+\\d+\\.\\s*[a-zäöü]+\\.?:",
       "\\bsechs\\s+punkte,\\s+die\\s+für\\s+anleger\\s+heute\\s+wichtig\\b"
     ],
     "personal_finance_and_hype": [
       "\\baltersvorsorge\\w*\\b",
       "\\bgutverdiener\\w*\\b",
+      "\\bsparplan\\w*\\b",
+      "\\b401\\(k\\)\\b",
       "\\bbin\\s+ich\\s+schon\\s+reich\\b",
       "\\bdieser\\s+rechner\\b",
       "\\bneurentner\\w*\\b",
@@ -84,10 +85,27 @@
       "\\bbörsen-?crash:\\s+jetzt\\s+bleiben\\b",
       "\\bwas\\s+sich\\s+an\\s+der\\s+wall\\s+street\\s+zusammenbraut\\b",
       "\\bder\\s+neue\\s+sheriff\\s+der\\s+börse\\b",
-      "\\bdieser\\s+ki-aktie\\s+gehört\\s+jetzt\\b",
+      "\\bdieser\\s+ki-aktie\\s+gehört\\s+jetzt\\b"
+    ],
+    "standalone_crypto_patterns": [
       "\\bbitcoin\\b",
+      "\\bbtc\\b",
+      "\\bethereum\\b",
+      "\\bsolana\\b",
       "\\bkryptowährung\\w*\\b",
       "\\bcrypto(?:currenc(?:y|ies))?\\b"
+    ],
+    "crypto_macro_exempt_patterns": [
+      "\\bfed\\b",
+      "\\bfomc\\b",
+      "\\becb\\b",
+      "\\bezb\\b",
+      "\\bsec\\b",
+      "\\bcentral\\s+bank\\b",
+      "\\bzentralbank\\w*\\b",
+      "\\bregulat\\w*\\b",
+      "\\bregulier\\w*\\b",
+      "\\bstablecoin\\s+bill\\b"
     ]
   },
   "commodity": {
@@ -109,12 +127,13 @@
       "\\bgasoline\\b",
       "\\bdiesel\\w*\\b",
       "\\blng\\b",
-      "\\bgold(?!man|s\\b)\\b",
+      "\\bgold(?:preise?|preis\\w*|kurs\\w*|rally\\w*|markt\\w*|futures?|nachfrage|reserven?)?\\b",
       "\\bsilver\\b",
       "\\bcopper\\b",
       "\\bbullion\\b",
       "\\brefiner(?:y|ies|ing)\\b",
-      "\\böl(?:preise?|preis|schock|förderung|markt|exporte?|ausfuhren?|lieferungen?|rally|reserven?|raffinerie\\w*|transport\\w*|boom|magnat|erlöse?|reich\\w*|bedingte\\w*|wette\\w*|handel|sorgen?)?\\b",
+      "\\böl(?:preis\\w*|schock|förderung|markt|exporte?|ausfuhren?|lieferungen?|rally|reserven?|raffinerie\\w*|transport\\w*|boom|magnat|erlöse?|reich\\w*|bedingte\\w*|wette\\w*|handel|sorgen?|embargo)?\\b",
+      "\\b\\w*embargo\\b",
       "\\brohöl\\w*\\b",
       "\\bbenzin\\w*\\b",
       "\\bsprit\\w*\\b",
@@ -122,8 +141,8 @@
       "\\btanker\\w*\\b",
       "\\bhormu[zs]\\b",
       "\\bedelmetalle?\\b",
-      "\\bsilber\\b",
-      "\\bkupfer\\b",
+      "\\bsilber(?:preis\\w*|kurs\\w*|markt\\w*)?\\b",
+      "\\bkupfer(?:preis\\w*|kurs\\w*|markt\\w*)?\\b",
       "\\braffinerie\\w*\\b",
       "\\benergiepreise?\\b",
       "\\benergieschock\\b",
@@ -132,22 +151,22 @@
       "\\bheizkrise\\b"
     ],
     "lead_patterns": [
-      "^\\s*(?:edelmetalle|oil|crude|brent|wti|gold|silver|copper|öl|ölpreis\\w*|rohöl\\w*|raffinerie\\w*|benzin\\w*|us-diesel\\w*|diesel\\w*|russlands\\s+ölexport\\w*|russlands\\s+ölerlöse|kuwaits\\s+ölförderung)\\b",
-      "\\b(?:gold|silver|copper|silber|kupfer|edelmetalle?)\\s+(?:falls?|rises?|drops?|edges?|extends?|slips?|gains?|holds?|steadies?|heads?|tumbles?|slides?|steigt|fällt|gibt\\s+nach|legt\\s+.*zu|setzt\\s+verluste\\s+fort|bricht\\s+ein|rutscht|pendelt|sackt|notiert|baut\\s+verluste\\s+aus|vor\\s+(?:zweitem|starkem|weiterem)\\s+wochenverlust)\\b",
+      "^\\s*(?:edelmetalle|oil|crude|brent|wti|gold|goldpreis\\w*|silver|silberpreis\\w*|copper|kupferpreis\\w*|öl|ölpreis\\w*|rohöl\\w*|raffinerie\\w*|benzin\\w*|us-diesel\\w*|diesel\\w*|russlands\\s+ölexport\\w*|russlands\\s+ölerlöse|kuwaits\\s+ölförderung)\\b",
+      "\\b(?:gold|goldpreis\\w*|silver|silberpreis\\w*|copper|kupferpreis\\w*|silber|kupfer|edelmetalle?)\\s+(?:falls?|rises?|drops?|edges?|extends?|slips?|gains?|holds?|steadies?|heads?|tumbles?|slides?|steigt|fällt|gibt\\s+nach|legt\\s+.*zu|setzt\\s+verluste\\s+fort|bricht\\s+ein|rutscht|pendelt|sackt|notiert|baut\\s+verluste\\s+aus|vor\\s+(?:zweitem|starkem|weiterem)\\s+wochenverlust)\\b",
       "\\b(?:oil|crude|brent|wti|öl|ölpreis\\w*)\\s+(?:prices?\\s+)?(?:slips?|rises?|falls?|drops?|edges?|jumps?|surges?|rebounds?|steigt|fällt|sinkt|gibt\\s+nach|purzeln|setzt\\s+rückgang\\s+fort|im\\s+schwebezustand)\\b",
       "\\bgold[- ]f[üu]r[- ]öl\\b"
     ],
     "shock_patterns": [
       "\\bopec\\b",
       "\\biea\\b",
-      "\\bembargo\\b",
+      "\\b\\w*embargo\\b",
       "\\bsanctions?\\b",
       "\\bsanktionen\\b",
       "\\bhormu[zs]\\b",
-      "\\btanker\\w*[-\\s]+.*(?:attack|strike|hit|angriff|trifft)",
       "\\btanker[- ]?angriff\\w*\\b",
-      "\\bstrikes?\\s+(?:oil\\s+)?tankers?\\b",
-      "\\b(?:attack|strike|angriff|drohne\\w*|drone\\w*)\\s+.*(?:tanker|refiner|raffinerie|schiffe)",
+      "\\btankers?\\s+(?:attacked|struck|hit\\s+by)\\b",
+      "\\b(?:attacks?|strikes?|angriffe?n?)\\s+(?:on\\s+|auf\\s+)?(?:oil\\s+|crude\\s+)?(?:tankers?|refiner(?:y|ies)|raffinerie\\w*|schiffe)\\b",
+      "\\b(?:drohne\\w*|drone\\w*)\\s+.*(?:tanker|refiner|raffinerie|schiffe)",
       "\\b(?:ölraffinerie|raffinerie|refiner(?:y|ies))\\b.*\\b(?:getroffen|hit|struck)\\b",
       "\\bblockade\\b",
       "\\b(?:output|production)\\s+cut\\b",
@@ -166,11 +185,10 @@
       "\\bchevron\\b",
       "\\blukoil\\b",
       "\\bpermian\\b",
-      "\\bguyana\\b",
-      "\\bfrontier\\s+drilling\\b",
-      "\\bfrontier-bohrungen\\b",
-      "\\bbohrungen\\b",
-      "\\bbp\\b",
+      "\\b(?:oil|crude|drilling|exxon|öl|bohr\\w*)\\b.*\\bguyana\\b|\\bguyana\\b.*\\b(?:oil|crude|drilling|exxon|öl|bohr\\w*)\\b",
+      "\\bfrontier[- ]?(?:drilling|bohrungen)\\b",
+      "\\b(?:öl|erdöl|gas|frontier)[- ]?bohrungen\\b",
+      "\\bbp\\s+(?:plc|posts|reports|cuts|buys|sells|oil|energy|sets|profit|shares|weist)\\b",
       "\\bshell\\s+(?:plc|oil|energy|sets|cuts|posts|reports|buys|sells|drills|to\\s+buy|to\\s+sell)\\b",
       "\\broyal\\s+dutch\\s+shell\\b",
       "\\bmercuria\\b",
@@ -212,9 +230,9 @@
       "\\brecession\\b",
       "\\bmonetary\\s+policy\\b",
       "\\bwages?\\b",
-      "\\b(?:ezb|bundesbank|notenbank|zentralbank|währungshüter|us-notenbank)\\b",
-      "\\b(?:leitzins\\w*|zins\\w*|geldpolitik|teuerung|verbraucherpreis\\w*|erzeugerpreis\\w*|preisdruck|kerninflation\\w*)\\b",
-      "\\b(?:bip|konjunktur|wirtschaftswachstum|arbeitsmarkt\\w*|arbeitslosen\\w*|staatsanleihen?|anleihen?|anleiherenditen?|renditen?|rezession\\w*|lohn\\w*)\\b"
+      "\\b(?:ezb|bundesbank|notenbank\\w*|zentralbank\\w*|währungshüter|us-notenbank)\\b",
+      "\\b(?:leitzins\\w*|zins\\w*|geldpolitik|teuerung\\w*|verbraucherpreis\\w*|erzeugerpreis\\w*|preisdruck|kerninflation\\w*|einzelhandelsums\\w*)\\b",
+      "\\b(?:bip|konjunktur\\w*|wirtschaftswachstum|arbeitsmarkt\\w*|arbeitslosen\\w*|staatsanleihen?|anleihen?|anleiherenditen?|renditen?|rezession\\w*|l[oö]hn\\w*)\\b"
     ],
     "equity_broad": [
       "\\bs&p\\s*500\\b",
@@ -228,28 +246,29 @@
       "\\btopix\\b",
       "\\bftse\\b",
       "\\bequities\\b",
-      "\\bstocks?\\b",
+      "\\bstocks\\b",
       "\\bstock\\s+market\\b",
-      "\\bshares\\b",
       "\\bwall\\s+street\\b",
       "\\bsector\\b",
       "\\bmarket\\s+breadth\\b",
       "\\bmarkets?\\s+wrap\\b",
       "\\bmagnificent\\s+7\\b",
       "\\bmag7\\b",
-      "\\b(?:aktien\\w*|börse\\w*|marktüberblick|kurskorrektur\\w*|jahresend-?rallye?|indizes)\\b"
+      "\\b(?:aktienmarkt\\w*|aktienmärkte\\w*|aktienindizes|börse\\w*|marktüberblick|kurskorrektur\\w*|jahresend-?rallye?|indizes)\\b",
+      "\\b(?:us|globale|europäische|asiatische|indische|chinesische|ki)[- ]aktien\\b"
     ],
     "geopolitics": [
       "\\bsanctions?\\b",
       "\\btariffs?\\b",
       "\\bwar\\b",
       "\\bconflict\\b",
-      "\\bembargo\\b",
+      "\\b\\w*embargo\\b",
       "\\btrump\\b",
       "\\bchina\\b",
       "\\brussia\\w*\\b",
       "\\bukraine\\b",
       "\\biran\\w*\\b",
+      "\\bmiddle\\s+east\\b",
       "\\btrade\\s+(?:war|deal)\\b",
       "\\bg20\\b",
       "\\bhormu[zs]\\b",
@@ -269,11 +288,11 @@
       "\\b(?:öl|ölpreis\\w*|rohöl\\w*|kraftstoff\\w*|benzin\\w*|sprit\\w*|energiepreis\\w*|energieschock)\\b"
     ],
     "commodities": [
-      "\\bgold(?!man|s\\b)\\b",
+      "\\bgold(?:preise?|preis\\w*|kurs\\w*|rally\\w*|markt\\w*|futures?|nachfrage|reserven?)?\\b",
       "\\bsilver\\b",
       "\\bcopper\\b",
       "\\bbullion\\b",
-      "\\b(?:edelmetalle?|silber|kupfer)\\b"
+      "\\b(?:edelmetalle?|silber(?:preis\\w*|kurs\\w*|markt\\w*)?|kupfer(?:preis\\w*|kurs\\w*|markt\\w*)?)\\b"
     ],
     "tech": [
       "\\bai\\b",
@@ -305,6 +324,8 @@
       ["\\bfed\\b", "\\bfomc\\b", "\\bfederal\\s+reserve\\b", "\\bus-notenbank\\b"],
       ["\\becb\\b", "\\bezb\\b"],
       ["\\bboj\\b"],
+      ["\\bboe\\b", "\\bbank\\s+of\\s+england\\b"],
+      ["\\bbundesbank\\b"],
       ["\\brate\\s+cut\\b", "\\bzinssenk\\w*\\b", "\\bleitzinssenk\\w*\\b"],
       ["\\brate\\s+hike\\b", "\\bzinserhöh\\w*\\b", "\\bleitzinserhöh\\w*\\b"],
       ["\\bsanctions?\\b", "\\bsanktion\\w*\\b"],
@@ -316,7 +337,7 @@
     ],
     "medium_groups": [
       ["\\bgdp\\b", "\\bbip\\b"],
-      ["\\binflation\\w*\\b", "\\bteuerung\\b", "\\bkerninflation\\w*\\b"],
+      ["\\binflation\\w*\\b", "\\bteuerung\\w*\\b", "\\bkerninflation\\w*\\b"],
       ["\\bppi\\b", "\\berzeugerpreis\\w*\\b"],
       ["\\bism\\b", "\\bpmi\\b"],
       ["\\bretail\\s+sales\\b", "\\beinzelhandelsums\\w*\\b"],
@@ -339,16 +360,35 @@
       "dividend", "guidance", "earnings", "eps", "revenue", "profit",
       "upgrade", "downgrade", "target", "lawsuit", "sues", "acquisition",
       "merger", "announces", "reports",
-      "übernahme", "deal", "dividende", "aktienrückkauf", "klage"
+      "übernahme", "takeover deal", "acquisition deal", "buyout deal",
+      "dividende", "aktienrückkauf", "klage", "quartalszahlen", "quartalsbericht"
     ]
   },
+  "dedupe_conflict_groups": {
+    "central_banks": ["fed", "ecb", "ezb", "boj", "boe", "bundesbank", "rbi", "boc"],
+    "macro_releases": ["cpi", "ppi", "pce", "payrolls", "nonfarm", "gdp", "bip", "pmi", "ism"],
+    "countries": ["china", "japan", "russia", "russland", "ukraine", "iran", "india", "indien", "brazil", "brasilien"]
+  },
+  "generic_anchor_tokens": [
+    "fed", "feds", "ecb", "ezb", "boj", "boe", "rate", "rates", "hike", "hikes",
+    "cut", "cuts", "inflation", "bets", "traders", "investors", "anleger",
+    "markets", "markt", "stocks", "aktien", "dollar", "oil", "gold", "yields",
+    "renditen", "zinsen", "zins", "leitzins", "leitzinserhöhung", "zinserhöhung",
+    "zinssenkung", "weighs", "seen", "call", "tight"
+  ],
   "stopwords": [
     "the", "and", "for", "with", "from", "that", "this", "into", "over", "under",
     "amid", "after", "ahead", "more", "less", "new", "says", "said", "will", "could",
     "would", "should", "have", "has", "are", "was", "were", "not", "but", "out",
+    "rises", "rise", "falls", "fall", "drops", "drop", "gains", "gain", "beats", "beat",
+    "estimates", "estimate", "signals", "signal", "pause", "year", "month", "week",
+    "today", "high", "low", "percent", "pct",
     "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einem", "einer",
     "und", "für", "von", "mit", "auf", "bei", "aus", "nach", "über", "vor", "wie",
     "sich", "auch", "noch", "wird", "sind", "war", "sagt", "laut", "zum", "zur", "vom",
-    "als", "bis", "dass", "aber", "oder", "ohne", "gegen", "unter", "durch", "seit"
+    "als", "bis", "dass", "aber", "oder", "ohne", "gegen", "unter", "durch", "seit",
+    "bleiben", "bleibt", "trotz", "weiter", "prozent", "steigt", "fällt", "wegen",
+    "starke", "starker", "stark", "hohe", "hoher", "hoch", "tief", "heute", "thema",
+    "nachfrage"
   ]
 }

@@ -75,17 +75,13 @@ Because `--lang de` briefings rank titles before translation with English-only k
 ```mermaid
 flowchart TB
   A[Raw DE + EN RSS headlines] --> B[Permanent exclusion gate: R1 roundups, R5 filler]
-  B --> C[Event-level deduplication: R8]
-  C --> D[Bilingual classify + score: R4, R6, R7]
-  D --> E{Commodity item: R2}
-  E -->|Routine price recap| F[Withhold from strict pool]
-  E -->|Concrete shock signal| G[Strict pool, max 1 slot: R3]
-  E -->|Non-commodity| H[Strict pool]
-  G --> I[Source cap + diversity + trim to 5]
-  H --> I
-  I -->|Less than 5| J[Backfill from clean demoted pool: R9]
-  I -->|5 items| K[Top 5 Schlagzeilen]
-  J --> K
+  B --> C[Classify + withhold routine commodity recaps: R2]
+  C --> D[Score-first event-level deduplication: R8]
+  D --> E[Bilingual diversity re-score: R4, R6, R7]
+  E --> F[Joint source cap + 1-slot shock cap: R3]
+  F -->|Less than 5| G[Backfill from clean demoted pool: R9]
+  F -->|5 items| H[Top 5 Schlagzeilen]
+  G --> H
 ```
 
 - F1. Normal morning or evening briefing selection
@@ -180,7 +176,7 @@ flowchart TB
 
 ### High-Level Design
 
-1. `config/headline_ranking.json` defines `weights`, `caps` (`source_cap: 2`, `commodity_cap: 1`, `must_read_count: 5`, `scan_count: 5`), `thresholds` (`dedupe_similarity: 0.62`, `dedupe_token_jaccard: 0.45`, `dedupe_anchor_overlap: 3`, `must_read_min_score: 0.4`, `scan_min_score: 0.25`), `categories` (EN+DE regex/term rules), `impact` (`high`, `medium`, `broad_earnings_context`, without plain `"oil"`), `exclusions` (`daily_roundups`, `personal_finance_and_hype`), `commodity` (`terms_patterns`, `shock_patterns`, `lead_patterns`, `exclude_false_positives`, `energy_company_patterns`), `backfill_category_order`, and `source_credibility`.
+1. `config/headline_ranking.json` defines `weights`, `caps` (`source_cap: 2`, `commodity_cap: 1`, `must_read_count: 5`, `scan_count: 5`), `thresholds` (`dedupe_threshold: 0.7`, `dedupe_token_jaccard: 0.45`, `dedupe_anchor_overlap: 3`, `must_read_min_score: 0.4`, `scan_min_score: 0.25`), `categories` (EN+DE regex/term rules), `impact` (`high_groups`, `medium_groups`, `broad_earnings_context`, without plain `"oil"`), `exclusions` (`daily_roundups`, `personal_finance_and_hype`, `standalone_crypto_patterns`, `crypto_macro_exempt_patterns`), `commodity` (`terms_patterns`, `shock_patterns`, `lead_patterns`, `exclude_false_positives`, `energy_company_patterns`), `dedupe_conflict_groups`, `backfill_category_order`, and `source_credibility`.
 2. `scripts/ranking.py` stays well under 500 lines (split policy loading/matching into `scripts/headline_policy.py` so both modules stay crisp, typed, and single-purpose).
 3. `scripts/summarize.py` changes only the fallback guard in `select_top_headlines()` (`if not selected and not ranked.get("policy_applied"):`).
 

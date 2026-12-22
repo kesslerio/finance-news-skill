@@ -1765,6 +1765,10 @@ def test_select_top_headlines_does_not_fallback_when_policy_excludes_all(monkeyp
         "group_headlines",
         lambda _items: (_ for _ in ()).throw(AssertionError("legacy fallback must not run when policy_applied=True")),
     )
-    selected, shortlist, _model, _trans = summarize.select_top_headlines(headlines, language="en", deadline=None)
+    selected, shortlist, model_used, trans_used = summarize.select_top_headlines(
+        headlines, language="en", deadline=None
+    )
     assert selected == []
     assert shortlist == []
+    assert model_used is None
+    assert trans_used is None
