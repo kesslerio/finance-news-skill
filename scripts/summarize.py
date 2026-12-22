@@ -1131,8 +1131,9 @@ def select_top_headlines(
     scan = ranked.get("scan", [])
     shortlist = selected + scan  # Combined for backwards compatibility
     
-    # If ranking produced no results, fall back to old grouping method
-    if not selected:
+    # Only fall back to the legacy group selector if ranking did not run the policy
+    # (never re-admit headlines that the policy deliberately excluded).
+    if not selected and not ranked.get("policy_applied"):
         groups = group_headlines(headlines)
         for group in groups:
             group["score"] = score_headline_group(group)
@@ -1175,6 +1176,9 @@ def select_top_headlines(
                 translation_used = "llm"
                 for item, translated_title in zip(missing, translated):
                     item["title_de"] = translated_title
+
+    if not selected:
+        return [], [], None, None
 
     return selected, shortlist, "llm", translation_used
 
