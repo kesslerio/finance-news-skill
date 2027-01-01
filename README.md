@@ -103,7 +103,7 @@ ln -sf ~/openclaw/skills/finance-news/scripts/finance-news ~/.local/bin/finance-
 Configuration is stored in `config/config.json`:
 
 - **RSS Feeds:** Enable/disable news sources per region
-- **Markets:** Choose which indices to track
+- **Markets:** Choose which indices to track. `index_calendars` maps each index to its exchange calendar (`exchange_calendars` name); on a holiday the briefing names the closed markets and shows the last close with its date instead of an old move
 - **Delivery:** WhatsApp/Telegram settings
 - **Language:** German (`de`) or English (`en`) output
 - **Schedule:** Cron times for morning/evening briefings
