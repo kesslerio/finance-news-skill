@@ -16,6 +16,7 @@ from pathlib import Path
 from utils import call_openai_chat, ensure_venv
 
 from fetch_news import PortfolioError, get_market_news, get_portfolio_news
+from market_calendar import format_closed_index
 
 SCRIPT_DIR = Path(__file__).parent
 CONFIG_DIR = SCRIPT_DIR.parent / "config"
@@ -40,7 +41,9 @@ def format_market_data(market_data: dict) -> str:
     for region, data in market_data.get('markets', {}).items():
         lines.append(f"### {data['name']}")
         for symbol, idx in data.get('indices', {}).items():
-            if 'data' in idx and idx['data']:
+            if idx.get('closed'):
+                lines.append(format_closed_index(idx))
+            elif 'data' in idx and idx['data']:
                 price = idx['data'].get('price', 'N/A')
                 change_pct = idx['data'].get('change_percent', 0)
                 emoji = '📈' if change_pct >= 0 else '📉'

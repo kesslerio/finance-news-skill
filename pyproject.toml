@@ -8,6 +8,7 @@ license = { text = "MIT" }
 authors = [{ name = "Martin Kessler", email = "martin@kessler.io" }]
 
 dependencies = [
+    "exchange_calendars==4.13.4",
     "feedparser>=6.0.11",
     "yfinance>=0.2.40",
 ]

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
 
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 import summarize
@@ -27,6 +27,12 @@ from summarize import (
     match_headline_to_symbol,
     validate_briefing_structure,
 )
+
+
+@pytest.fixture(autouse=True)
+def trading_day(monkeypatch):
+    """Run every briefing on a day when all markets trade, whatever the real date."""
+    monkeypatch.setattr(summarize, "market_today", lambda: date(2026, 1, 7))
 
 
 class FixedDateTime(datetime):

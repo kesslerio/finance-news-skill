@@ -24,6 +24,14 @@ from utils import call_openai_chat, compute_deadline, ensure_venv, time_left
 ensure_venv()
 
 from fetch_news import PortfolioError, fetch_market_data, get_market_news, get_portfolio_movers, get_portfolio_news
+from market_calendar import (
+    all_markets_closed,
+    format_closed_index,
+    format_closed_line,
+    format_last_closes,
+    mark_closed_markets,
+    market_today,
+)
 from portfolio_attribution import (
     AttributionResult,
     benchmark_tickers_for_portfolio,
@@ -1391,6 +1399,7 @@ Rules:
 - Keep the order exactly as shown.
 - Do not rename headings.
 - Max 200 words total.
+- An index marked CLOSED TODAY did not trade today. Leave it out of your text and the sentiment; a separate line names the closed markets.
 - Use emojis sparingly."""
 
     return f"""{style_prompt}
@@ -1445,7 +1454,9 @@ def format_market_data(market_data: dict) -> str:
     for region, data in market_data.get('markets', {}).items():
         lines.append(f"### {data['name']}")
         for symbol, idx in data.get('indices', {}).items():
-            if 'data' in idx and idx['data']:
+            if idx.get('closed'):
+                lines.append(format_closed_index(idx))
+            elif 'data' in idx and idx['data']:
                 price = idx['data'].get('price', 'N/A')
                 change_pct = idx['data'].get('change_percent')
                 try:
@@ -1932,6 +1943,33 @@ def validate_briefing_structure(summary: str, labels: dict) -> tuple[bool, list[
     return len(missing) == 0, missing
 
 
+def apply_closed_markets(summary: str, market_data: dict, labels: dict, language: str) -> str:
+    """Name the closed markets under the markets heading, independent of the writer.
+
+    When no market trades, there is no move or mood to describe, so the writer's
+    markets and sentiment sections are replaced.
+    """
+    closed_line = format_closed_line(market_data, labels)
+    if not closed_line:
+        return summary
+
+    def section(heading: str) -> re.Pattern:
+        return re.compile(rf"^### {re.escape(heading)}[^\n]*\n(?P<body>.*?)(?=^### |^---|\Z)", re.MULTILINE | re.DOTALL)
+
+    heading_markets = labels.get("heading_markets", "Markets")
+    heading_sentiment = labels.get("heading_sentiment", "Sentiment")
+    if not all_markets_closed(market_data):
+        return section(heading_markets).sub(
+            lambda m: f"### {heading_markets}\n{closed_line}\n{m['body'].lstrip()}", summary, count=1
+        )
+
+    last_closes = format_last_closes(market_data, labels, language)
+    markets_body = "\n".join(filter(None, [closed_line, last_closes]))
+    no_sentiment = labels.get("no_sentiment_closed", "No reading today: no market traded.")
+    summary = section(heading_markets).sub(lambda _: f"### {heading_markets}\n{markets_body}\n\n", summary, count=1)
+    return section(heading_sentiment).sub(lambda _: f"### {heading_sentiment}\n{no_sentiment}\n\n", summary, count=1)
+
+
 def generate_briefing(args):
     """Generate full market briefing."""
     config = load_config()
@@ -1971,6 +2009,7 @@ def generate_briefing(args):
         subprocess_timeout=subprocess_timeout,
         headline_max_age_hours=headline_max_age,
     )
+    mark_closed_markets(market_data, config.get("markets", {}), market_today())
 
     # Headline selection uses deterministic ranking first; the LLM path uses
     # the scheduled Kalliope Ornith route. Other models require a manual override.
@@ -2153,6 +2192,7 @@ def generate_briefing(args):
         summary_structure_ok, summary_missing_sections = validate_briefing_structure(summary, labels)
         if not summary_structure_ok:
             raise RuntimeError("Briefing missing required sections: " + ", ".join(summary_missing_sections))
+        summary = apply_closed_markets(summary, market_data, labels, language)
 
     if args.debug:
         debug_payload.update({

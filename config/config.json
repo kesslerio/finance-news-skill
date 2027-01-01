@@ -166,6 +166,11 @@
         "^GSPC": "S&P 500",
         "^DJI": "Dow Jones",
         "^IXIC": "NASDAQ"
+      },
+      "index_calendars": {
+        "^GSPC": "XNYS",
+        "^DJI": "XNYS",
+        "^IXIC": "XNYS"
       }
     },
     "europe": {
@@ -180,6 +185,11 @@
         "^GDAXI": "DAX",
         "^STOXX50E": "STOXX 50",
         "^FTSE": "FTSE 100"
+      },
+      "index_calendars": {
+        "^GDAXI": "XETR",
+        "^STOXX50E": "XPAR",
+        "^FTSE": "XLON"
       }
     },
     "japan": {
@@ -190,6 +200,9 @@
       ],
       "index_names": {
         "^N225": "Nikkei 225"
+      },
+      "index_calendars": {
+        "^N225": "XTKS"
       }
     }
   },
@@ -302,6 +315,11 @@
         "Bearish": "Bearish",
         "Neutral": "Neutral",
         "No data available": "No data available"
+      },
+      "market_region_names": {
+        "us": "US",
+        "europe": "Europe",
+        "japan": "Japan"
       }
     },
     "de": {
@@ -404,7 +422,19 @@
         "Friday": "Freitag",
         "Saturday": "Samstag",
         "Sunday": "Sonntag"
-      }
+      },
+      "market_closed_today": "Heute geschlossen",
+      "market_closed_holiday": "Feiertag",
+      "market_closed_weekend": "Wochenende",
+      "market_reopens": "wieder ab {weekday}, {day}. {month}",
+      "list_and": "und",
+      "market_region_names": {
+        "us": "USA",
+        "europe": "Europa",
+        "japan": "Japan"
+      },
+      "last_closes": "Letzte Schlusskurse",
+      "no_sentiment_closed": "Keine Tagesstimmung, heute wurde an keiner dieser Börsen gehandelt."
     }
   }
 }
