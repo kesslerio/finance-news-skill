@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from difflib import SequenceMatcher
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import urllib.error
 import urllib.parse
@@ -410,8 +411,6 @@ Your task: Analyze the provided market data and provide insights based ONLY on t
 
 def format_timezone_header() -> str:
     """Generate multi-timezone header showing NY, Berlin, Tokyo times."""
-    from zoneinfo import ZoneInfo
-    
     now_utc = datetime.now(ZoneInfo("UTC"))
     
     ny_time = now_utc.astimezone(ZoneInfo("America/New_York")).strftime("%H:%M")
@@ -2200,8 +2199,8 @@ def generate_briefing(args):
             "summary_model_attempts": summary_list,
         })
     
-    # Format output
-    now = datetime.now()
+    # Format output. The container runs in UTC; the readers are in Germany.
+    now = datetime.now(ZoneInfo("Europe/Berlin"))
     time_str = now.strftime("%H:%M")
     
     date_str = now.strftime("%A, %d. %B %Y")

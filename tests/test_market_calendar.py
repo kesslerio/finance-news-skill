@@ -2,7 +2,7 @@
 import copy
 import json
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -168,6 +168,27 @@ def test_briefing_when_some_markets_trade(monkeypatch, capsys):
     assert "WRITER MOOD" in message
     assert "S&P 500: CLOSED TODAY (holiday)" in prompt
     assert "Leave it out of your text and the sentiment" in prompt
+
+
+@pytest.mark.parametrize(
+    "utc, header",
+    [
+        (datetime(2027, 1, 5, 21, 0), "Dienstag, 05. Januar 2027 | 22:00 Uhr"),
+        (datetime(2027, 7, 6, 20, 0), "Dienstag, 06. Juli 2027 | 22:00 Uhr"),
+        # Past midnight in Berlin the date moves on as well.
+        (datetime(2027, 1, 5, 23, 30), "Mittwoch, 06. Januar 2027 | 00:30 Uhr"),
+    ],
+)
+def test_header_shows_berlin_date_and_time(monkeypatch, capsys, utc, header):
+    class UtcHost(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return utc.replace(tzinfo=timezone.utc).astimezone(tz) if tz else utc
+
+    monkeypatch.setattr(summarize, "datetime", UtcHost)
+    message, _ = run_briefing(monkeypatch, capsys, date(2027, 1, 5))
+    assert header in message
+    assert f"Berlin {header[-9:-4]}" in message
 
 
 def test_briefing_on_a_trading_day_is_unchanged(monkeypatch, capsys):
