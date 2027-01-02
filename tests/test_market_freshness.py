@@ -149,3 +149,21 @@ def test_all_keeps_other_channels_and_only_uses_backup_for_quiet_primary(monkeyp
 def test_ticker_research_preserves_older_and_undated_items(monkeypatch):
     monkeypatch.setattr(news, "fetch_with_retry", lambda *a, **kw: rss(OLD, ""))
     assert [row["date"] for row in news.fetch_ticker_news("TEST")] == [OLD, ""]
+
+
+def test_market_rejects_stale_backup_too(monkeypatch):
+    feeds = news.load_sources()["rss_feeds"]["wsj"]
+    monkeypatch.setattr(news, "load_sources", lambda: {
+        "markets": {}, "headline_sources": ["wsj"], "rss_feeds": {"wsj": feeds},
+    })
+    monkeypatch.setattr(news, "fetch_with_retry", lambda *a, **kw: rss(OLD))
+    result = news.get_market_news()
+    assert result["headlines"] == []
+    assert result["sources_without_recent_headlines"] == ["wsj"]
+
+
+def test_yahoo_relay_retains_publisher_weight():
+    label = news.load_sources()["rss_feeds"]["yahoo"]["name"]
+    policy = json.loads((news.CONFIG_DIR / "headline_ranking.json").read_text())
+    weights = policy["source_credibility"]
+    assert weights[label] == weights["Yahoo Finance"]
