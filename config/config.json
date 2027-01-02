@@ -4,6 +4,7 @@
       "name": "Wall Street Journal",
       "enabled": true,
       "markets": "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain",
+      "fallback": "https://feeds.content.dowjones.io/public/rss/WSJcomUSBusiness",
       "daily": "https://feeds.content.dowjones.io/public/rss/RSSWSJD"
     },
     "tagesschau": {
@@ -70,9 +71,9 @@
       "tech": "https://www.cnbc.com/id/19854910/device/rss/rss.html"
     },
     "yahoo": {
-      "name": "Yahoo Finance",
+      "name": "Yahoo Finance via Google News",
       "enabled": true,
-      "top": "https://finance.yahoo.com/rss/topstories"
+      "top": "https://news.google.com/rss/search?q=site%3Afinance.yahoo.com%20when%3A1d&hl=en-US&gl=US&ceid=US%3Aen"
     }
   },
   "headline_sources": [

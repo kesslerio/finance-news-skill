@@ -18,8 +18,9 @@ def sample_rss_content():
     return fixture_path.read_bytes()
 
 
-def test_fetch_rss_success(sample_rss_content):
+def test_fetch_rss_success(sample_rss_content, monkeypatch):
     """Test successful RSS fetch and parse."""
+    monkeypatch.setattr("fetch_news.time.time", lambda: 1737374400)  # 2025-01-20 noon UTC
     with patch("urllib.request.urlopen") as mock_urlopen:
         mock_response = MagicMock()
         mock_response.read.return_value = sample_rss_content

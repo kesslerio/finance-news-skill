@@ -12,6 +12,10 @@ AI-powered market news briefings with configurable language output and automated
 - **Portfolio tracking:** Personalized news for your stocks with price alerts
 - **Lobster workflows:** Approval gates before sending
 
+## Headline freshness
+
+Install the tracked `config/config.json` with the scripts, including in read-only analyst profiles. Keep private overrides, watchlists and delivery settings separate. A symlink to the scripts uses the original installation's configuration. [Market scans](COMMANDS.md#market-data) and the all-news cache accept only stories with a verifiable publication time in the last 24 hours. An update time alone cannot establish freshness. Ticker research retains its separate lookback.
+
 ## Quick Start
 
 ### Docker (Recommended)

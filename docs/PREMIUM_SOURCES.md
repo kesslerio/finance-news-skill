@@ -64,11 +64,6 @@ Create `config/cookies.json` (this file is gitignored):
 
 ```json
 {
-  "feeds.a.dj.com": {
-    "wsjgeo": "US",
-    "djcs_session": "YOUR_SESSION_TOKEN_HERE",
-    "djcs_route": "YOUR_ROUTE_HERE"
-  },
   "www.barrons.com": {
     "wsjgeo": "US",
     "djcs_session": "YOUR_SESSION_TOKEN_HERE"
@@ -77,7 +72,7 @@ Create `config/cookies.json` (this file is gitignored):
 ```
 
 **Important:** Cookie domain must match feed URL domain:
-- WSJ feeds use `feeds.a.dj.com` (not `wsj.com`)
+- The public WSJ feeds on `feeds.content.dowjones.io` need no login. Avoid the archived `feeds.a.dj.com` feed.
 - Barron's feeds use `www.barrons.com`
 - Check `config/config.json` for actual feed URLs
 
@@ -104,7 +99,7 @@ def fetch_rss(url: str, limit: int = 10) -> list[dict]:
     if cookie_file.exists():
         with open(cookie_file) as f:
             all_cookies = json.load(f)
-            # Extract domain from URL (e.g., feeds.a.dj.com)
+            # Extract domain from URL (e.g., www.barrons.com)
             domain = urlparse(url).netloc
             cookies = all_cookies.get(domain, {})
     
@@ -185,7 +180,7 @@ def fetch_rss(url: str, limit: int = 10, cookies_dict: dict = None) -> list[dict
 
 **Debug checklist:**
 - [ ] Correct domain in cookies.json:
-  - WSJ: Use `feeds.a.dj.com` (not `wsj.com`)
+  - WSJ public headlines require no cookies.
   - Barron's: Use `www.barrons.com` (not `barrons.com`)
 - Check `config/config.json` for actual feed URLs
 - [ ] Cookie values copied completely (no truncation)
