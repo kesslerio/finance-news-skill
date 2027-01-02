@@ -4,6 +4,7 @@ News Fetcher - Aggregate news from multiple sources.
 """
 
 import argparse
+import errno
 import json
 import os
 import shutil
@@ -648,8 +649,12 @@ def fetch_all_news(args):
                 article['feed'] = feed_name
             news['sources'][source_id]['articles'].extend(articles)
     
-    # Save to cache
-    save_cache(cache_key, news)
+    try:
+        save_cache(cache_key, news)
+    except OSError as exc:
+        if exc.errno not in (errno.EROFS, errno.EACCES):
+            raise
+        print("News cache is read-only. Returning uncached results.", file=sys.stderr)
     
     if args.json:
         print(json.dumps(news, indent=2))

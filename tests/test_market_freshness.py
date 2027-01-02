@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import sys
 from datetime import datetime
@@ -167,3 +168,18 @@ def test_yahoo_relay_retains_publisher_weight():
     policy = json.loads((news.CONFIG_DIR / "headline_ranking.json").read_text())
     weights = policy["source_credibility"]
     assert weights[label] == weights["Yahoo Finance"]
+
+
+@pytest.mark.parametrize("code", [errno.EROFS, errno.EACCES])
+def test_all_returns_fresh_results_in_read_only_installation(monkeypatch, capsys, code):
+    def denied(*args):
+        raise OSError(code, "private path")
+
+    monkeypatch.setattr(news, "load_sources", lambda: {"rss_feeds": {"test": {"top": "https://example.org"}}})
+    monkeypatch.setattr(news, "fetch_with_retry", lambda *a, **kw: rss(OLD, FRESH))
+    monkeypatch.setattr(news, "save_cache", denied)
+    news.fetch_all_news(SimpleNamespace(force=True, limit=1, json=True))
+    captured = capsys.readouterr()
+    assert "cache" in captured.err and "private path" not in captured.err
+    article, = json.loads(captured.out)["sources"]["test"]["articles"]
+    assert article["date"] == FRESH
