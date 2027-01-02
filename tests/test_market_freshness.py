@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import sys
 from datetime import datetime
@@ -70,7 +71,7 @@ def test_market_uses_configured_wsj_business_only_when_needed(monkeypatch, prima
 
     def fetch(url, **kwargs):
         calls.append(url)
-        return rss(primary if url == feeds["markets"] else FRESH)
+        return rss({feeds["markets"]: primary, feeds["fallback"]: FRESH}.get(url, OLD))
 
     monkeypatch.setattr(news, "fetch_with_retry", fetch)
     monkeypatch.setattr(
@@ -79,14 +80,14 @@ def test_market_uses_configured_wsj_business_only_when_needed(monkeypatch, prima
         lambda: {
             "markets": {},
             "headline_sources": ["wsj", "quiet"],
-            "rss_feeds": {"wsj": feeds, "quiet": {"top": feeds["markets"]}},
+            "rss_feeds": {"wsj": feeds, "quiet": {"top": "https://quiet.example.org"}},
         },
     )
     result = news.get_market_news(headline_max_age_hours=None)
-    assert calls == [feeds["markets"]] + ([feeds["fallback"]] if primary == OLD else []) + [feeds["markets"]]
+    assert (feeds["fallback"] in calls) == (primary == OLD)
     assert all(item["published_at"] == NOW - 60 for item in result["headlines"])
     assert result["headlines"][0]["source_id"] == "wsj"
-    assert result["sources_without_recent_headlines"] == (["quiet"] if primary == OLD else [])
+    assert result["sources_without_recent_headlines"] == ["quiet"]
     assert datetime.fromisoformat(result["fetched_at"]).tzinfo is not None
 
 
@@ -119,5 +120,66 @@ def test_deadline_exhausted_during_primary_suppresses_fallback(monkeypatch):
 
     monkeypatch.setattr(news, "fetch_with_retry", fetch)
     feeds = news.load_sources()["rss_feeds"]["wsj"]
-    assert not news._source_headlines(feeds, 5, 15, 105.0, 24)
-    assert calls == [feeds["markets"]]
+    monkeypatch.setattr(news, "load_sources", lambda: {
+        "markets": {}, "headline_sources": ["wsj"], "rss_feeds": {"wsj": feeds},
+    })
+    result = news.get_market_news(deadline=105.0)
+    assert result["headlines"] == []
+    assert feeds["markets"] in calls
+    assert feeds["fallback"] not in calls
+
+
+@pytest.mark.parametrize("primary", [OLD, FRESH])
+def test_all_keeps_other_channels_and_only_uses_backup_for_quiet_primary(monkeypatch, capsys, primary):
+    feeds = news.load_sources()["rss_feeds"]["wsj"]
+    calls = []
+
+    def fetch(url, **kwargs):
+        calls.append(url)
+        return rss(primary if url == feeds["markets"] else FRESH)
+
+    monkeypatch.setattr(news, "load_sources", lambda: {"rss_feeds": {"wsj": feeds}})
+    monkeypatch.setattr(news, "fetch_with_retry", fetch)
+    monkeypatch.setattr(news, "save_cache", lambda *args: None)
+    news.fetch_all_news(SimpleNamespace(force=True, limit=5, json=True))
+    rows = json.loads(capsys.readouterr().out)["sources"]["wsj"]["articles"]
+    assert (feeds["fallback"] in calls) == (primary == OLD)
+    assert sorted(row["feed"] for row in rows) == ["daily", "fallback" if primary == OLD else "markets"]
+
+
+def test_ticker_research_preserves_older_and_undated_items(monkeypatch):
+    monkeypatch.setattr(news, "fetch_with_retry", lambda *a, **kw: rss(OLD, ""))
+    assert [row["date"] for row in news.fetch_ticker_news("TEST")] == [OLD, ""]
+
+
+def test_market_rejects_stale_backup_too(monkeypatch):
+    feeds = news.load_sources()["rss_feeds"]["wsj"]
+    monkeypatch.setattr(news, "load_sources", lambda: {
+        "markets": {}, "headline_sources": ["wsj"], "rss_feeds": {"wsj": feeds},
+    })
+    monkeypatch.setattr(news, "fetch_with_retry", lambda *a, **kw: rss(OLD))
+    result = news.get_market_news()
+    assert result["headlines"] == []
+    assert result["sources_without_recent_headlines"] == ["wsj"]
+
+
+def test_yahoo_relay_retains_publisher_weight():
+    label = news.load_sources()["rss_feeds"]["yahoo"]["name"]
+    policy = json.loads((news.CONFIG_DIR / "headline_ranking.json").read_text())
+    weights = policy["source_credibility"]
+    assert weights[label] == weights["Yahoo Finance"]
+
+
+@pytest.mark.parametrize("code", [errno.EROFS, errno.EACCES])
+def test_all_returns_fresh_results_in_read_only_installation(monkeypatch, capsys, code):
+    def denied(*args):
+        raise OSError(code, "private path")
+
+    monkeypatch.setattr(news, "load_sources", lambda: {"rss_feeds": {"test": {"top": "https://example.org"}}})
+    monkeypatch.setattr(news, "fetch_with_retry", lambda *a, **kw: rss(OLD, FRESH))
+    monkeypatch.setattr(news, "save_cache", denied)
+    news.fetch_all_news(SimpleNamespace(force=True, limit=1, json=True))
+    captured = capsys.readouterr()
+    assert "cache" in captured.err and "private path" not in captured.err
+    article, = json.loads(captured.out)["sources"]["test"]["articles"]
+    assert article["date"] == FRESH

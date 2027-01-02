@@ -40,6 +40,7 @@
     "Financial Times": 0.9,
     "CNBC": 0.8,
     "Yahoo Finance": 0.7,
+    "Yahoo Finance via Google News": 0.7,
     "MarketWatch": 0.75,
     "Barron's": 0.85,
     "Seeking Alpha": 0.6,

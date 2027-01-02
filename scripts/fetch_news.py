@@ -4,6 +4,7 @@ News Fetcher - Aggregate news from multiple sources.
 """
 
 import argparse
+import errno
 import json
 import os
 import shutil
@@ -93,7 +94,6 @@ CA_FILE = (
 )
 SSL_CONTEXT = ssl.create_default_context(cafile=CA_FILE) if CA_FILE else ssl.create_default_context()
 
-# Use the same rolling window for on-demand scans as for daily briefings.
 HEADLINE_WINDOW_HOURS = 24
 DEFAULT_HEADLINE_SOURCES = ["barrons", "ft", "wsj", "cnbc"]
 DEFAULT_SOURCE_WEIGHTS = {
@@ -235,8 +235,8 @@ def _get_best_feed_url(feeds: dict) -> str | None:
     
     # Fallback: search all values for valid URLs (skip non-string/non-URL)
     for key, value in feeds.items():
-        if key == 'name':
-            continue  # Skip 'name' field
+        if key in ('name', 'note', 'enabled', 'fallback'):
+            continue
         if isinstance(value, str) and value.startswith('http'):
             return value
     
@@ -320,9 +320,8 @@ def fetch_rss(
         if not link:
             continue
 
-        # An edit time alone cannot establish when a story first ran.
         published = (entry.get("published") or "").strip()
-        if max_age_hours is None and not published:
+        if max_age_hours is None and not published and "updated" in entry:
             published = (entry.get("updated") or "").strip()
         published_at = _publication_time(published)
         if max_age_hours is not None and not _recent(published_at, now_ts, max_age_hours):
@@ -578,7 +577,6 @@ def fetch_market_data(
 def fetch_ticker_news(symbol: str, limit: int = 5, deadline: float | None = None) -> list[dict]:
     """Fetch news for a specific ticker via Yahoo Finance RSS."""
     url = f"https://feeds.finance.yahoo.com/rss/2.0/headline?s={symbol}&region=US&lang=en-US"
-    # Ticker research has its own lookback policy.
     return fetch_rss(url, limit, deadline=deadline, max_age_hours=None)
 
 
@@ -606,7 +604,7 @@ def save_cache(cache_key: str, data: dict):
 def fetch_all_news(args):
     """Fetch news from all configured sources."""
     sources = load_sources()
-    cache_key = f"all_news_published_{args.limit}_{datetime.now().strftime('%Y%m%d_%H')}"
+    cache_key = f"all_news_primary_{args.limit}_{datetime.now().strftime('%Y%m%d_%H')}"
     
     # Check cache first
     if not args.force:
@@ -637,17 +635,26 @@ def fetch_all_news(args):
             'articles': []
         }
         
+        primary = _get_best_feed_url(feeds)
         for feed_name, feed_url in feeds.items():
-            if feed_name in ('name', 'enabled', 'note'):
+            if feed_name in ('name', 'enabled', 'note', 'fallback'):
                 continue
-            
-            articles = fetch_rss(feed_url, args.limit)
+            if feed_url == primary:
+                used_url, articles = _source_headlines(feeds, args.limit)
+                if used_url != primary:
+                    feed_name = "fallback"
+            else:
+                articles = fetch_rss(feed_url, args.limit)
             for article in articles:
                 article['feed'] = feed_name
             news['sources'][source_id]['articles'].extend(articles)
     
-    # Save to cache
-    save_cache(cache_key, news)
+    try:
+        save_cache(cache_key, news)
+    except OSError as exc:
+        if exc.errno not in (errno.EROFS, errno.EACCES):
+            raise
+        print("News cache is read-only. Returning uncached results.", file=sys.stderr)
     
     if args.json:
         print(json.dumps(news, indent=2))
@@ -661,8 +668,9 @@ def fetch_all_news(args):
 
 
 def _source_headlines(
-    feeds: dict, limit: int, timeout: int, deadline: float | None, hours: float,
-) -> list[dict]:
+    feeds: dict, limit: int, timeout: int = 15, deadline: float | None = None,
+    hours: float = HEADLINE_WINDOW_HOURS,
+) -> tuple[str | None, list[dict]]:
     """Try an explicitly configured backup only if the primary has no usable stories."""
     primary = _get_best_feed_url(feeds)
     fallback = feeds.get("fallback")
@@ -675,8 +683,8 @@ def _source_headlines(
             break
         articles = fetch_rss(url, limit, timeout=effective_timeout, deadline=deadline, max_age_hours=hours)
         if articles:
-            return articles
-    return []
+            return url, articles
+    return None, []
 
 
 def get_market_news(
@@ -750,7 +758,7 @@ def get_market_news(
         feeds = sources["rss_feeds"].get(source)
         if not feeds or not feeds.get("enabled", True):
             continue
-        articles = _source_headlines(feeds, limit, rss_timeout, deadline, headline_max_age_hours)
+        _, articles = _source_headlines(feeds, limit, rss_timeout, deadline, headline_max_age_hours)
         if not articles:
             result["sources_without_recent_headlines"].append(source)
         for article in articles:
