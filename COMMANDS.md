@@ -27,7 +27,12 @@ finance-news market
 
 # JSON output for processing
 finance-news market --json
+finance-news market --lang de --json
 ```
+
+Market scans use a rolling 24-hour publication window, including weekends. The German source list also covers German outlets. Each story has the feed's original `date` and Unix `published_at`. `fetched_at` includes a UTC offset. Use it only for the retrieval time. Quote dates are separate.
+
+An enabled source can have no qualifying headlines. The scan tries its configured `fallback` feed under the same deadline and freshness rules. For WSJ this means US Business when Markets has no recent stories. Yahoo Finance headlines come through Google News. `sources_without_recent_headlines` lists sources checked without usable results, including retrieval failures. Omit them from attribution.
 
 ## Portfolio Management
 

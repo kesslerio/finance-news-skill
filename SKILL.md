@@ -43,6 +43,8 @@ finance-news portfolio                                           # Portfolio new
 finance-news news AAPL                                           # Ticker-specific news
 ```
 
+For German scans, use `finance-news market --lang de --json` (or `python scripts/fetch_news.py market --lang de --json` in the skill environment). Use returned headlines only, with their individual publication dates. The window is the past 24 hours, including weekends. Keep the UTC offset on retrieval time or convert it explicitly. If headlines are empty, report that no recent stories were available. Never fill gaps from prior scans.
+
 See [COMMANDS.md](COMMANDS.md) for the full CLI reference including portfolio management, cron setup, and configuration details.
 
 ## Cron Jobs
@@ -68,5 +70,6 @@ lobster "workflows.run --file workflows/briefing.yaml"
 | Issue | Fix |
 |-------|-----|
 | Briefing writer failing | Verify `KALLIOPE_SERVING_API_KEY` is set and the Kalliope Ornith route (`http://100.124.155.99:4000/v1`) is reachable; scheduled runs fail closed and do not select another model |
-| RSS feeds timing out | Check network; WSJ/Barron's may need subscription cookies; CNBC/Yahoo always work |
+| Missing feed list | Restore the packaged `config/config.json` alongside `scripts/`. Do not improvise a replacement list. |
+| Quiet or unavailable feeds | Check `sources_without_recent_headlines`. Attribute only sources present in the returned articles. |
 | WhatsApp delivery failing | Verify group exists and bot has access; run `openclaw doctor` |

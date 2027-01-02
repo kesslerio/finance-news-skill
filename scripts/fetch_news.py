@@ -11,7 +11,7 @@ import signal
 import subprocess
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 import ssl
@@ -82,12 +82,9 @@ def fetch_with_retry(
     print(f"⚠️ All {max_retries + 1} attempts failed for {url}: {last_error}", file=sys.stderr)
     return None
 
-SCRIPT_DIR = Path(__file__).parent
+SCRIPT_DIR = Path(__file__).resolve().parent
 CONFIG_DIR = SCRIPT_DIR.parent / "config"
 CACHE_DIR = SCRIPT_DIR.parent / "cache"
-
-# Ensure cache directory exists
-CACHE_DIR.mkdir(exist_ok=True)
 
 CA_FILE = (
     os.environ.get("SSL_CERT_FILE")
@@ -96,6 +93,8 @@ CA_FILE = (
 )
 SSL_CONTEXT = ssl.create_default_context(cafile=CA_FILE) if CA_FILE else ssl.create_default_context()
 
+# Use the same rolling window for on-demand scans as for daily briefings.
+HEADLINE_WINDOW_HOURS = 24
 DEFAULT_HEADLINE_SOURCES = ["barrons", "ft", "wsj", "cnbc"]
 DEFAULT_SOURCE_WEIGHTS = {
     "barrons": 4,
@@ -207,7 +206,9 @@ def load_sources():
         print("⚠️ config/config.json missing; falling back to config/sources.json", file=sys.stderr)
         with open(legacy_path, 'r') as f:
             return json.load(f)
-    raise FileNotFoundError("Missing config/config.json")
+    raise FileNotFoundError(
+        f"Missing {config_path}. Restore the packaged config/config.json before scanning."
+    )
 
 
 def _get_best_feed_url(feeds: dict) -> str | None:
@@ -257,12 +258,35 @@ def is_generic_headline(title: str) -> bool:
     return any(normalized.startswith(prefix) for prefix in generic_prefixes)
 
 
+def _publication_time(value: str) -> float | None:
+    """Parse zoned RSS and Atom publication dates independently of the host timezone."""
+    if not value:
+        return None
+    try:
+        try:
+            stamp = parsedate_to_datetime(value)
+            # RFC 5322 -0000 expresses UTC with unknown original local zone.
+            if stamp.tzinfo is None and value.endswith(" -0000"):
+                stamp = stamp.replace(tzinfo=timezone.utc)
+        except ValueError:
+            if value.endswith("Z"):  # Python 3.10 needs an explicit offset.
+                value = value[:-1] + "+00:00"
+            stamp = datetime.fromisoformat(value)
+        return stamp.timestamp() if stamp.tzinfo is not None else None
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def _recent(stamp: float | None, now: float, hours: float) -> bool:
+    return stamp is not None and 0 <= now - stamp <= hours * 3600
+
+
 def fetch_rss(
     url: str,
     limit: int = 10,
     timeout: int = 15,
     deadline: float | None = None,
-    max_age_hours: float | None = None,
+    max_age_hours: float | None = HEADLINE_WINDOW_HOURS,
 ) -> list[dict]:
     """Fetch and parse RSS/Atom feed using feedparser with retry logic."""
     # Fetch content with retry (returns bytes for feedparser to handle encoding)
@@ -278,8 +302,10 @@ def fetch_rss(
         return []
 
     items = []
-    now_ts = datetime.now().timestamp()
-    for entry in parsed.entries[:limit]:
+    now_ts = time.time()
+    for entry in parsed.entries:
+        if len(items) >= limit:
+            break
         # Skip entries without title or link
         title = entry.get('title', '').strip()
         if not title:
@@ -294,18 +320,13 @@ def fetch_rss(
         if not link:
             continue
 
-        # Date handling: different formats across feeds
-        published = entry.get('published', '') or entry.get('updated', '')
-        published_at = None
-        if published:
-            try:
-                published_at = parsedate_to_datetime(published).timestamp()
-            except Exception:
-                published_at = None
-        if max_age_hours is not None and isinstance(published_at, (int, float)) and published_at:
-            age_hours = (now_ts - published_at) / 3600.0
-            if age_hours > max_age_hours:
-                continue
+        # An edit time alone cannot establish when a story first ran.
+        published = (entry.get("published") or "").strip()
+        if max_age_hours is None and not published:
+            published = (entry.get("updated") or "").strip()
+        published_at = _publication_time(published)
+        if max_age_hours is not None and not _recent(published_at, now_ts, max_age_hours):
+            continue
 
         # Description handling: summary vs description
         description = entry.get('summary', '') or entry.get('description', '')
@@ -313,7 +334,7 @@ def fetch_rss(
         items.append({
             'title': title,
             'link': link,
-            'date': published.strip() if published else '',
+            'date': published,
             'published_at': published_at,
             'description': (description or '')[:200].strip()
         })
@@ -557,7 +578,8 @@ def fetch_market_data(
 def fetch_ticker_news(symbol: str, limit: int = 5, deadline: float | None = None) -> list[dict]:
     """Fetch news for a specific ticker via Yahoo Finance RSS."""
     url = f"https://feeds.finance.yahoo.com/rss/2.0/headline?s={symbol}&region=US&lang=en-US"
-    return fetch_rss(url, limit, deadline=deadline)
+    # Ticker research has its own lookback policy.
+    return fetch_rss(url, limit, deadline=deadline, max_age_hours=None)
 
 
 def get_cached_news(cache_key: str) -> dict | None:
@@ -575,6 +597,7 @@ def get_cached_news(cache_key: str) -> dict | None:
 
 def save_cache(cache_key: str, data: dict):
     """Save news to cache."""
+    CACHE_DIR.mkdir(exist_ok=True)
     cache_file = CACHE_DIR / f"{cache_key}.json"
     with open(cache_file, 'w') as f:
         json.dump(data, f, indent=2, default=str)
@@ -583,17 +606,23 @@ def save_cache(cache_key: str, data: dict):
 def fetch_all_news(args):
     """Fetch news from all configured sources."""
     sources = load_sources()
-    cache_key = f"all_news_{datetime.now().strftime('%Y%m%d_%H')}"
+    cache_key = f"all_news_published_{args.limit}_{datetime.now().strftime('%Y%m%d_%H')}"
     
     # Check cache first
     if not args.force:
         cached = get_cached_news(cache_key)
         if cached:
+            now = time.time()
+            for source in cached["sources"].values():
+                source["articles"] = [
+                    item for item in source["articles"]
+                    if _recent(_publication_time(item.get("date", "")), now, HEADLINE_WINDOW_HOURS)
+                ]
             print(json.dumps(cached, indent=2))
             return
     
     news = {
-        'fetched_at': datetime.now().isoformat(),
+        'fetched_at': datetime.now(timezone.utc).isoformat(),
         'sources': {}
     }
     
@@ -631,6 +660,25 @@ def fetch_all_news(args):
                     print(f"  {article['description'][:100]}...")
 
 
+def _source_headlines(
+    feeds: dict, limit: int, timeout: int, deadline: float | None, hours: float,
+) -> list[dict]:
+    """Try an explicitly configured backup only if the primary has no usable stories."""
+    primary = _get_best_feed_url(feeds)
+    fallback = feeds.get("fallback")
+    for url in (primary, fallback if fallback != primary else None):
+        if not isinstance(url, str) or not url.startswith(("https://", "http://")):
+            continue
+        try:
+            effective_timeout = clamp_timeout(timeout, deadline)
+        except TimeoutError:
+            break
+        articles = fetch_rss(url, limit, timeout=effective_timeout, deadline=deadline, max_age_hours=hours)
+        if articles:
+            return articles
+    return []
+
+
 def get_market_news(
     limit: int = 5,
     regions: list[str] | None = None,
@@ -643,6 +691,8 @@ def get_market_news(
 ) -> dict:
     """Get market overview (indices + top headlines) as data."""
     sources = load_sources()
+    if headline_max_age_hours is None:
+        headline_max_age_hours = HEADLINE_WINDOW_HOURS
     source_weights = sources.get("source_weights", DEFAULT_SOURCE_WEIGHTS)
     headline_sources = sources.get("headline_sources", DEFAULT_HEADLINE_SOURCES)
     sources_by_lang = sources.get("headline_sources_by_lang", {})
@@ -653,8 +703,10 @@ def get_market_news(
     headline_exclude = set(sources.get("headline_exclude", []))
     
     result = {
-        'fetched_at': datetime.now().isoformat(),
+        'fetched_at': datetime.now(timezone.utc).isoformat(),
         'markets': {},
+        'headline_max_age_hours': headline_max_age_hours,
+        'sources_without_recent_headlines': [],
         'headlines': []
     }
 
@@ -695,28 +747,17 @@ def get_market_news(
             break
         if source in headline_exclude:
             continue
-        if source in sources['rss_feeds']:
-            feeds = sources['rss_feeds'][source]
-            if not feeds.get("enabled", True):
-                continue
-            feed_url = _get_best_feed_url(feeds)
-            if feed_url:
-                try:
-                    effective_timeout = clamp_timeout(rss_timeout, deadline)
-                except TimeoutError:
-                    break
-                articles = fetch_rss(
-                    feed_url,
-                    limit,
-                    timeout=effective_timeout,
-                    deadline=deadline,
-                    max_age_hours=headline_max_age_hours,
-                )
-                for article in articles:
-                    article['source_id'] = source
-                    article['source'] = feeds.get('name', source)
-                    article['weight'] = source_weights.get(source, 1)
-                result['headlines'].extend(articles)
+        feeds = sources["rss_feeds"].get(source)
+        if not feeds or not feeds.get("enabled", True):
+            continue
+        articles = _source_headlines(feeds, limit, rss_timeout, deadline, headline_max_age_hours)
+        if not articles:
+            result["sources_without_recent_headlines"].append(source)
+        for article in articles:
+            article["source_id"] = source
+            article["source"] = feeds.get("name", source)
+            article["weight"] = source_weights.get(source, 1)
+        result["headlines"].extend(articles)
 
     return result
 
@@ -724,7 +765,7 @@ def get_market_news(
 def fetch_market_news(args):
     """Fetch market overview (indices + top headlines)."""
     deadline = compute_deadline(args.deadline)
-    result = get_market_news(args.limit, deadline=deadline)
+    result = get_market_news(args.limit, language=args.lang, deadline=deadline)
     
     if args.json:
         print(json.dumps(result, indent=2))
@@ -740,9 +781,11 @@ def fetch_market_news(args):
                     print(f"  {emoji} {idx['name']}: {price} ({change_pct:+.2f}%)")
             print()
         
-        print("\n🔥 Top Headlines\n")
+        print(f"\n🔥 Top Headlines (past {result['headline_max_age_hours']}h)\n")
+        if not result["headlines"]:
+            print("No recent headlines available.")
         for article in result['headlines'][:args.limit]:
-            print(f"• [{article['source']}] {article['title']}")
+            print(f"• [{article['source']}, {article['date']}] {article['title']}")
 
 
 def get_portfolio_metadata() -> dict:
@@ -1277,6 +1320,7 @@ def main():
     market_parser.add_argument('--json', action='store_true', help='Output as JSON')
     market_parser.add_argument('--limit', type=int, default=5, help='Max articles per source')
     market_parser.add_argument('--deadline', type=int, default=None, help='Overall deadline in seconds')
+    market_parser.add_argument('--lang', choices=('de', 'en'), help='Select headline sources by language')
     market_parser.set_defaults(func=fetch_market_news)
     
     # Portfolio news
